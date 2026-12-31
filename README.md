@@ -3,3 +3,34 @@
 [上游 sfumato-ai/tela](https://github.com/sfumato-ai/tela) 的非官方 Windows x64 构建。与 Sfumato AI / ScrapeGraphAI 无隶属关系，未经其背书。使用未经修改的 main 源码，保留全部内置模型系列，按 GPU 架构和 CUDA 拆包，省去 cudart、cuBLASLt 和可选 W4A4 插件。模型权重须按各自许可另行获取。
 
 Tela 采用 [BSL 1.1](LICENSE)，授权方为 ScrapeGraphAI Inc. (d/b/a Sfumato AI)，Change License 为 Apache-2.0，Change Date 见对应版本 LICENSE。
+
+## 下载与手动更新
+
+从 [Releases](https://github.com/yolain/tela-slim-ci/releases/latest) 下载一个 ZIP，或使用 [Actions](https://github.com/yolain/tela-slim-ci/actions/workflows/build.yml) 的 Run workflow 手动触发。每次由 GitHub Windows 2022 runner 从上游检出同一完整 SHA。仓库只维护构建和更新脚本。
+
+1. 在 Windows 运行 `nvidia-smi --query-gpu=compute_cap --format=csv,noheader`，8.6、8.9、12.0 分别对应 sm86、sm89、sm120。
+2. 查看 `nvidia-smi` 的 CUDA Version。13.0 及以上优先 cu134，12.8 到 12.x 选 cu128。若只有 12 系运行库且驱动支持 13，也可先选 cu128。
+3. 用 `Get-FileHash .\下载的文件.zip` 与同一 Release 的 manifest.json 核对 SHA256。关闭 tela，备份安装目录。解压至含 bin 的根目录，保留 bin 内对应版本的运行库。也可单独解压到新目录测试。
+4. 运行 `.\bin\tela.exe doctor --json`。检查 build.cuda_toolkit、gpu.ok 和 gpu.kernel_image_ok。未安装模型、ffmpeg 或 ffprobe 也会导致总健康检查失败。云端不验证推理。
+
+| 包 | 需自行保留或从相同版本官方包 bin 复制 | Toolkit 下的路径 |
+|---|---|---|
+| cu128 | cublasLt64_12.dll、cudart64_12.dll | v12.8\bin |
+| cu134 | cublasLt64_13.dll、cudart64_13.dll | v13.4\bin\x64 |
+
+Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`。不要跨大版本改名混用。旧版 W4A4 插件不随本包更新。
+
+## 可选更新器
+
+下载 [update-tela.ps1](https://github.com/yolain/tela-slim-ci/raw/refs/heads/main/update-tela.ps1)，放在安装根目录后用 PowerShell 运行。默认使用首张卡，自动选择包、校验 SHA256，已有 CUDA DLL 会保留，缺少时从本机 Toolkit 补齐。覆盖的文件备份到 backup-时间戳。doctor 失败自动回滚，尚未准备好模型时建议手动解压测试。
+
+```powershell
+.\update-tela.ps1
+.\update-tela.ps1 -InstallDir 'D:\tela' -Sm 89 -Cuda cu128 -Force
+```
+
+## 构建与发布
+
+每天 UTC 18:00 检查。距离上次发布至少 48 小时且上游有新提交时才构建，按日检查可能接近 72 小时。force 可跳过两项检查，同 SHA 会更新同名 Release。六个包全部通过才发布。上游 LICENSE 变化会阻止发布，需先核对并同步根目录原文。
+
+核对 [7d8d37c](https://github.com/sfumato-ai/tela/tree/7d8d37c) 时，CMake 安装规则要求编译 tela_w4a4，打包时移除该插件。保留 FFmpeg 5.1 的 avformat、avcodec、avutil 动态库及许可。FFmpeg 源码单独附在 Release，补丁和构建脚本见包中 NOTICE.txt。模型注册表还包含 SeedVR2 和 RelayVSR，未修改 CMake 或注册表。

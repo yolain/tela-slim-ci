@@ -11,7 +11,7 @@ $ProgressPreference = 'SilentlyContinue'
 $root = [IO.Path]::GetFullPath($InstallDir)
 $repo = 'yolain/tela-slim-ci'
 $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
-if ($release.tag_name -notmatch '^(build-([0-9a-f]{7}|\d{8}-\d{6})|v\d+\.\d+\.\d+)$') { throw 'Unexpected release tag' }
+if ($release.tag_name -notmatch '^(\d{4}-\d{2}-\d{2}(-\d{6})?|build-([0-9a-f]{7}|\d{8}-\d{6})|v\d+\.\d+\.\d+)$') { throw 'Unexpected release tag' }
 $base = "https://github.com/$repo/releases/download/$($release.tag_name)"
 $manifest = Invoke-RestMethod "$base/manifest.json"
 if ($manifest -is [string]) { $manifest = ConvertFrom-Json $manifest }
@@ -20,6 +20,9 @@ $label = $manifest.label
 if (!$label) { $label = $manifest.sha.Substring(0,7) }
 if ($release.tag_name -like 'v*') {
     if ($label -notmatch ('^' + [regex]::Escape($release.tag_name) + '-\d{8}-\d{6}$')) { throw 'Invalid version' }
+} elseif ($release.tag_name -match '^\d{4}-') {
+    $day = $release.tag_name.Substring(0,10).Replace('-','')
+    if ($label -notmatch "^$day-\d{6}$") { throw 'Invalid date' }
 } elseif ($release.tag_name -ne "build-$label") { throw 'Invalid snapshot' }
 if ($manifest.tag -and $manifest.tag -ne $release.tag_name) { throw 'Tag mismatch' }
 
@@ -36,7 +39,8 @@ if (!$Cuda) {
     $Cuda = if ($driver -ge [version]'13.0') { 'cu134' } else { 'cu128' }
 }
 $pkg = @($manifest.variants | Where-Object { $_.sm -eq $Sm -and $_.cuda -eq $Cuda })
-$file = "tela-slim-$label-$Cuda-sm$Sm.zip"
+$ext = if ($release.tag_name -like 'build-*') { 'zip' } else { 'tar.xz' }
+$file = "tela-slim-$label-$Cuda-sm$Sm.$ext"
 if ($pkg.Count -ne 1 -or $pkg[0].filename -ne $file) { throw "Missing $file" }
 $version = if ($Cuda -eq 'cu134') { '13.4' } else { '12.8' }
 $major = $version.Split('.')[0]
@@ -58,10 +62,16 @@ $changed = @()
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
     Write-Host "Downloading $file"
-    Invoke-WebRequest "$base/$file" -OutFile "$temp/pkg.zip" -UseBasicParsing
-    if ((Get-FileHash "$temp/pkg.zip" -Algorithm SHA256).Hash -ne $pkg[0].sha256) { throw 'SHA256 mismatch' }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory("$temp/pkg.zip",$stage)
+    Invoke-WebRequest "$base/$file" -OutFile "$temp/$file" -UseBasicParsing
+    if ((Get-FileHash "$temp/$file" -Algorithm SHA256).Hash -ne $pkg[0].sha256) { throw 'SHA256 mismatch' }
+    if ($ext -eq 'zip') {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory("$temp/$file",$stage)
+    } else {
+        New-Item -ItemType Directory -Path $stage | Out-Null
+        & tar.exe -xf "$temp/$file" -C $stage
+        if ($LASTEXITCODE -ne 0) { throw 'tar.exe failed to extract tar.xz' }
+    }
     $toolkit = "$env:ProgramFiles\NVIDIA GPU Computing Toolkit\CUDA\v$version\bin"
     if ($major -eq '13') { $toolkit += '\x64' }
     foreach ($dll in $runtime) {

@@ -7,7 +7,9 @@ import re
 import shutil
 import subprocess
 import sys
-import zipfile
+import bz2
+import lzma
+import tarfile
 
 sha = os.environ['SHA']
 short = sha[:7]
@@ -20,7 +22,7 @@ versions = {'cu128': '12.8', 'cu134': '13.4'}
 
 def variant(cuda, sm):
     major = versions[cuda][:2]
-    return dict(cuda=cuda, sm=sm, filename=f'tela-slim-{label}-{cuda}-sm{sm}.zip',
+    return dict(cuda=cuda, sm=sm, filename=f'tela-slim-{label}-{cuda}-sm{sm}.tar.xz',
                 runtime=[f'{lib}64_{major}.dll' for lib in ('cublasLt', 'cudart')])
 
 
@@ -62,11 +64,43 @@ def pack():
 {info}See LICENSE and licenses/THIRD_PARTY_NOTICES.txt for CUTLASS, nlohmann/json,
 utf8proc, Qwen tokenizer and other notices. CUDA runtimes supplied separately.
 FFmpeg 5.1 avcodec, avformat and avutil are replaceable shared libraries
-under LGPL 2.1 or later. Source: ffmpeg-5.1.tar.bz2 in this release.
+under LGPL 2.1 or later. Source: ffmpeg-5.1.tar.xz in this release.
 Patch: {tree}/native/third_party/ffmpeg_gazer
 Build: {tree}/scripts/build_codec_gazer.sh
 """)
-    shutil.make_archive(v['filename'][:-4], 'zip', stage)
+    archive(stage, v['filename'])
+
+
+def archive(stage, filename):
+    # Keep both PE binaries within the same dictionary to share CUDA code.
+    filters = [dict(id=lzma.FILTER_LZMA2, preset=4, dict_size=256 << 20)]
+    with lzma.open(filename, 'wb', filters=filters) as stream:
+        with tarfile.open(fileobj=stream, mode='w|') as tar:
+            for path in sorted(stage.iterdir()):
+                tar.add(path, arcname=path.name)
+
+
+def verify(p, sm, cuda):
+    required = {'LICENSE', 'NOTICE.txt', 'BUILD_INFO.txt', 'bin/tela.exe', 'bin/tela.dll',
+                'licenses/THIRD_PARTY_NOTICES.txt', 'licenses/ffmpeg_gazer-LICENSE.LGPL-2.1'}
+    with tarfile.open(p, 'r|xz') as tar:
+        for item in tar:
+            name = item.name
+            if (not (item.isfile() or item.isdir()) or name.startswith('/') or '..' in name.split('/')
+                    or ':' in name or chr(92) in name or re.search('(?:cublaslt|cudart)64_', name, re.I)):
+                raise ValueError(name)
+            if name in required:
+                if not item.isfile() or not item.size:
+                    raise ValueError(name)
+                required.remove(name)
+            if name == 'BUILD_INFO.txt':
+                info = tar.extractfile(item).read().decode().splitlines()
+                if not {f'SHA={sha}', f'SM={sm}', f'CUDA={cuda}'}.issubset(info):
+                    raise ValueError(f'Wrong package metadata in {p}')
+            if name == 'LICENSE' and tar.extractfile(item).read() != Path('LICENSE').read_bytes():
+                raise ValueError('Review upstream LICENSE change')
+    if required:
+        raise ValueError(required)
 
 
 def gh(*args):
@@ -79,18 +113,7 @@ def publish():
         for sm in ('86', '89', '120'):
             v = variant(cuda, sm)
             p = Path(v['filename'])
-            with zipfile.ZipFile(p) as z:
-                for name in ['LICENSE', 'NOTICE.txt', 'bin/tela.exe', 'bin/tela.dll',
-                             'licenses/THIRD_PARTY_NOTICES.txt', 'licenses/ffmpeg_gazer-LICENSE.LGPL-2.1']:
-                    if not z.getinfo(name).file_size:
-                        raise ValueError(name)
-                if any(re.search('(?:cublaslt|cudart)64_', n, re.I) for n in z.namelist()):
-                    raise ValueError(p)
-                info = z.read('BUILD_INFO.txt').decode().splitlines()
-                if not {f'SHA={sha}', f'SM={sm}', f'CUDA={cuda}'}.issubset(info):
-                    raise ValueError(f'Wrong package metadata in {p}')
-                if z.read('LICENSE') != Path('LICENSE').read_bytes():
-                    raise ValueError('Review upstream LICENSE change')
+            verify(p, sm, cuda)
             v.update(size=p.stat().st_size, sha256=hashlib.sha256(p.read_bytes()).hexdigest())
             variants.append(v)
     Path('manifest.json').write_text(json.dumps(dict(sha=sha, tag=os.environ['TAG'], label=label, date=date, variants=variants), indent=2))
@@ -124,14 +147,17 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
     subprocess.run(['curl', '-fsSL', '--retry', '4', 'https://ffmpeg.org/releases/'+src, '-o', src], check=True)
     if hashlib.sha256(Path(src).read_bytes()).hexdigest() != '32b56fb01ce90d452958ae25e91c9564abf49ed5453c127bec23c63e530aa8fa':
         raise ValueError(src)
-    files = [v['filename'] for v in variants] + [src, 'manifest.json']
+    with bz2.open(src, 'rb') as source, lzma.open('ffmpeg-5.1.tar.xz', 'wb') as target:
+        shutil.copyfileobj(source, target)
+    title = tag if tag.startswith('v') else tag[:10]
+    files = [v['filename'] for v in variants] + ['ffmpeg-5.1.tar.xz', 'manifest.json']
     tags = gh('release', 'list', '--limit', '1000', '--json', 'tagName', '--jq', '.[].tagName').splitlines()
     if tag in tags:
         gh('release', 'upload', tag, *files, '--clobber')
-        gh('release', 'edit', tag, '--notes-file', 'notes.md', '--draft=false', '--latest')
+        gh('release', 'edit', tag, '--title', title, '--notes-file', 'notes.md', '--draft=false', '--latest')
     else:
         gh('release', 'create', tag, *files,
-           '--title', f'{kind} · {label}', '--latest', '--notes-file', 'notes.md')
+           '--title', title, '--latest', '--notes-file', 'notes.md')
 
 
 if __name__ == '__main__':

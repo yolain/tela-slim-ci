@@ -126,10 +126,25 @@ jobs:
           cmake --build build --parallel 4 --target tela tela-cli tela_w4a4
           cmake --install build --prefix stage
       - run: python ci.py pack
+      - name: Verify Windows tar extraction
+        run: |
+          $file = (Get-ChildItem *.tar.xz).FullName
+          New-Item -ItemType Directory verify | Out-Null
+          tar.exe -xf $file -C verify
+          if ($LASTEXITCODE -ne 0) { throw "tar extraction failed" }
+          function Get-TreeDigest($root) {
+            $base = (Resolve-Path $root).Path
+            Get-ChildItem $base -File -Recurse -Force | ForEach-Object {
+              $_.FullName.Substring($base.Length) + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
+            }
+          }
+          if (Compare-Object (Get-TreeDigest tela/stage) (Get-TreeDigest verify)) {
+            throw "Extracted files differ"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: slim-${{ env.CUDA_TAG }}-${{ env.SM }}
-          path: '*.zip'
+          path: '*.tar.xz'
           retention-days: 2
           compression-level: 0
   release:
@@ -152,10 +167,3 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
           PREVIOUS: ${{ needs.check.outputs.previous }}
           GH_TOKEN: ${{ github.token }}
-  compact:
-    needs: [check, release]
-    permissions:
-      contents: write
-    uses: ./.github/workflows/compact.yml
-    with:
-      tag: ${{ needs.check.outputs.tag }}

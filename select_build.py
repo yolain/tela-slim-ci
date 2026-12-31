@@ -53,7 +53,7 @@ def main():
                 for r in page if not r['draft'] and not r['prerelease']]
     published = {r['tag_name'] for r in releases}
     last = max((r for r in releases if re.fullmatch(
-        rf'build-(?:[0-9a-f]{{7}}|\d{{8}}-\d{{6}})|{VERSION}', r['tag_name'])),
+        rf'build-(?:[0-9a-f]{{7}}|\d{{8}}-\d{{6}})|\d{{4}}-\d{{2}}-\d{{2}}(?:-\d{{6}})?|{VERSION}', r['tag_name'])),
         key=lambda r: r['published_at'], default=None)
     previous, elapsed = '', 86400
     if last:
@@ -79,8 +79,10 @@ def main():
     if selected:
         sha, version = selected
         stamp = now.strftime('%Y%m%d-%H%M%S')
+        day = now.date().isoformat()
+        snapshot = day if day not in published else day + now.strftime('-%H%M%S')
         out.update(should_build='true', sha=sha, previous=previous,
-                   tag=version or 'build-'+stamp, label=f'{version}-{stamp}' if version else stamp)
+                   tag=version or snapshot, label=f'{version}-{stamp}' if version else stamp)
     print(f'Previous {previous}, main {head}, elapsed {elapsed:.0f}s, decision {out}')
     Path(os.environ['GITHUB_OUTPUT']).write_text(''.join(f'{k}={v}\n' for k,v in out.items()))
 

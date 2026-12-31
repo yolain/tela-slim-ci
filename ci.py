@@ -10,6 +10,7 @@ import sys
 import bz2
 import lzma
 import tarfile
+import time
 
 sha = os.environ['SHA']
 short = sha[:7]
@@ -96,7 +97,7 @@ def test_archive():
 def verify(p, sm, cuda):
     required = {'LICENSE', 'NOTICE.txt', 'BUILD_INFO.txt', 'bin/tela.exe', 'bin/tela.dll',
                 'licenses/THIRD_PARTY_NOTICES.txt', 'licenses/ffmpeg_gazer-LICENSE.LGPL-2.1'}
-    with tarfile.open(p, 'r|xz') as tar:
+    with tarfile.open(p, 'r:xz') as tar:
         for item in tar:
             name = item.name
             if (not (item.isfile() or item.isdir()) or name.startswith('/') or '..' in name.split('/')
@@ -121,14 +122,20 @@ def gh(*args):
 
 
 def publish():
+    started = time.monotonic()
+    def mark(message):
+        print(f'[{time.monotonic()-started:.1f}s] {message}', flush=True)
+
     variants = []
     for cuda in versions:
         for sm in ('86', '89', '120'):
             v = variant(cuda, sm)
             p = Path(v['filename'])
+            mark(f'Verifying {p}')
             verify(p, sm, cuda)
             v.update(size=p.stat().st_size, sha256=hashlib.sha256(p.read_bytes()).hexdigest())
             variants.append(v)
+    mark('Writing manifest and release notes')
     Path('manifest.json').write_text(json.dumps(dict(sha=sha, tag=os.environ['TAG'], label=label, date=date, variants=variants), indent=2))
     old = os.getenv('PREVIOUS')
     changes = f'Initial snapshot [{short}]({up}/commit/{sha})'
@@ -156,21 +163,26 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
 
 {changes}"""
     Path('notes.md').write_text(notes[:120000])
+    mark('Downloading FFmpeg source')
     src = 'ffmpeg-5.1.tar.bz2'
-    subprocess.run(['curl', '-fsSL', '--retry', '4', 'https://ffmpeg.org/releases/'+src, '-o', src], check=True)
+    subprocess.run(['curl', '-fsSL', '--retry', '2', '--connect-timeout', '10', '--max-time', '60', 'https://ffmpeg.org/releases/'+src, '-o', src], check=True)
     if hashlib.sha256(Path(src).read_bytes()).hexdigest() != '32b56fb01ce90d452958ae25e91c9564abf49ed5453c127bec23c63e530aa8fa':
         raise ValueError(src)
+    mark('Compressing verified FFmpeg source')
     with bz2.open(src, 'rb') as source, lzma.open('ffmpeg-5.1.tar.xz', 'wb') as target:
         shutil.copyfileobj(source, target)
     title = tag if tag.startswith('v') else tag[:10]
     files = [v['filename'] for v in variants] + ['ffmpeg-5.1.tar.xz', 'manifest.json']
+    mark('Checking existing releases')
     tags = gh('release', 'list', '--limit', '1000', '--json', 'tagName', '--jq', '.[].tagName').splitlines()
+    mark('Uploading assets')
     if tag in tags:
         gh('release', 'upload', tag, *files, '--clobber')
         gh('release', 'edit', tag, '--title', title, '--notes-file', 'notes.md', '--draft=false', '--latest')
     else:
         gh('release', 'create', tag, *files,
            '--title', title, '--latest', '--notes-file', 'notes.md')
+    mark('Published')
 
 
 if __name__ == '__main__':

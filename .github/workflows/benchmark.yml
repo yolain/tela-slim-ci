@@ -11,7 +11,7 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +26,7 @@ jobs:
         run: |
           python -u - <<'PY'
           import glob, tarfile, time, hashlib, sys
-          files = sorted(glob('tela-slim-*.tar.xz'))
+          files = sorted(glob.glob('tela-slim-*.tar.xz'))
           assert len(files)==6
           print(sys.version)
           def bench(path, mode):
@@ -38,7 +38,8 @@ jobs:
               print(path,mode,round(time.monotonic()-start,2))
           for path in files:
               bench(path,'r:xz')
-          bench(files[0],'r|xz')
+          for path in files:
+              bench(path,'r|xz')
           PY
       - name: Time FFmpeg source download and compression
         run: |

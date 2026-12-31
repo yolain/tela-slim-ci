@@ -1,0 +1,51 @@
+name: Release catalog
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+  release:
+    types: [published, edited, deleted, unpublished]
+permissions:
+  contents: write
+concurrency: release-catalog
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Build and validate public package index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED_TAG: ${{ inputs.tag }}
+        run: |
+          for delay in 0 5 15; do
+            sleep "$delay"
+            if python release_index.py; then exit 0; fi
+          done
+          exit 1
+      - name: Update the catalog branch only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code origin refs/heads/catalog; then
+            git fetch --depth=1 origin refs/heads/catalog
+            git worktree add --detach ../index FETCH_HEAD
+          else
+            git worktree add --detach ../index HEAD
+            git -C ../index switch --orphan catalog
+          fi
+          cp releases.json ../index/
+          cd ../index
+          git add releases.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh published tela packages'
+            git push origin HEAD:refs/heads/catalog
+          fi
+      - name: Request jsDelivr cache refresh
+        run: |
+          curl -fsS --max-time 20 --retry 2 "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@catalog/releases.json" || echo "::warning::CDN refresh delayed"

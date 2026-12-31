@@ -200,3 +200,10 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
           PREVIOUS: ${{ needs.check.outputs.previous }}
           GH_TOKEN: ${{ github.token }}
+  catalog:
+    needs: [check, release]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/catalog.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}

@@ -157,3 +157,8 @@ jobs:
           SHA: ${{ needs.check.outputs.sha }}
           PREVIOUS: ${{ needs.check.outputs.previous }}
           GH_TOKEN: ${{ github.token }}
+  compact:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/compact.yml

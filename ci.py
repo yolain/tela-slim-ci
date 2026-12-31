@@ -85,6 +85,9 @@ def publish():
                         raise ValueError(name)
                 if any(re.search('(?:cublaslt|cudart)64_', n, re.I) for n in z.namelist()):
                     raise ValueError(p)
+                info = z.read('BUILD_INFO.txt').decode().splitlines()
+                if not {f'SHA={sha}', f'SM={sm}', f'CUDA={cuda}'}.issubset(info):
+                    raise ValueError(f'Wrong package metadata in {p}')
                 if z.read('LICENSE') != Path('LICENSE').read_bytes():
                     raise ValueError('Review upstream LICENSE change')
             v.update(size=p.stat().st_size, sha256=hashlib.sha256(p.read_bytes()).hexdigest())
@@ -100,6 +103,7 @@ def publish():
         changes = f'[{len(commits)} commits]({up}/compare/{diff})\n' + '\n'.join(
             f"- [{c['sha'][:7]}]({c['html_url']})" for c in commits)
     notes = f"""Unofficial Windows x64 build of [{sha}]({up}/commit/{sha}) · {date}
+[Build workflow](https://github.com/{os.environ['GITHUB_REPOSITORY']}/commit/{os.environ['GITHUB_SHA']})
 No affiliation with or endorsement by Sfumato AI or ScrapeGraphAI.
 SM 86/89/120 × cu128 (12.8) or cu134 (13.4). Supply CUDA DLLs separately.
 Model weights excluded. Obtain them under their respective licenses.
@@ -123,7 +127,7 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
         gh('release', 'upload', tag, *files, '--clobber')
         gh('release', 'edit', tag, '--notes-file', 'notes.md', '--draft=false', '--latest')
     else:
-        gh('release', 'create', tag, *files, '--target', os.environ['GITHUB_SHA'],
+        gh('release', 'create', tag, *files,
            '--title', tag, '--notes-file', 'notes.md')
 
 

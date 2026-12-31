@@ -6,11 +6,11 @@ Tela 采用 [BSL 1.1](LICENSE)，授权方为 ScrapeGraphAI Inc. (d/b/a Sfumato 
 
 ## 下载与手动更新
 
-从 [Releases](https://github.com/yolain/tela-slim-ci/releases/latest) 下载一个 ZIP，或使用 [Actions](https://github.com/yolain/tela-slim-ci/actions/workflows/build.yml) 的 Run workflow 手动触发。每次由 GitHub Windows 2022 runner 从上游检出同一完整 SHA。仓库只维护构建和更新脚本。
+从 [Releases](https://github.com/yolain/tela-slim-ci/releases/latest) 下载一个 7z（手动下载推荐）或 ZIP（更新器使用），或使用 [Actions](https://github.com/yolain/tela-slim-ci/actions/workflows/build.yml) 的 Run workflow 手动触发。每次由 GitHub Windows 2022 runner 从上游检出同一完整 SHA。仓库只维护构建和更新脚本。
 
 1. 在 Windows 运行 `nvidia-smi --query-gpu=compute_cap --format=csv,noheader`，8.6、8.9、12.0 分别对应 sm86、sm89、sm120。
 2. 查看 `nvidia-smi` 的 CUDA Version。13.0 及以上优先 cu134，12.8 到 12.x 选 cu128。若只有 12 系运行库且驱动支持 13，也可先选 cu128。
-3. 用 `Get-FileHash .\下载的文件.zip` 与同一 Release 的 manifest.json 核对 SHA256。关闭 tela，备份安装目录。解压至含 bin 的根目录，保留 bin 内对应版本的运行库。也可单独解压到新目录测试。
+3. 用 `Get-FileHash .\下载的文件.zip` 与同一 Release 的 manifest.json 核对 ZIP 的 SHA256，7z 则核对 GitHub 资产的 SHA256。关闭 tela，备份安装目录。解压至含 bin 的根目录，保留 bin 内对应版本的运行库。也可单独解压到新目录测试。
 4. 运行 `.\bin\tela.exe doctor --json`。检查 build.cuda_toolkit、gpu.ok 和 gpu.kernel_image_ok。未安装模型、ffmpeg 或 ffprobe 也会导致总健康检查失败。云端不验证推理。
 
 | 包 | 需自行保留或从相同版本官方包 bin 复制 | Toolkit 下的路径 |
@@ -34,3 +34,21 @@ Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`�
 每天 UTC 18:00 检查。距离上次发布至少 48 小时且上游有新提交时才构建，按日检查可能接近 72 小时。force 可跳过两项检查，同 SHA 会更新同名 Release。六个包全部通过才发布。上游 LICENSE 变化会阻止发布，需先核对并同步根目录原文。
 
 核对 [7d8d37c](https://github.com/sfumato-ai/tela/tree/7d8d37c) 时，CMake 安装规则要求编译 tela_w4a4，打包时移除该插件。保留 FFmpeg 5.1 的 avformat、avcodec、avutil 动态库及许可。FFmpeg 源码单独附在 Release，补丁和构建脚本见包中 NOTICE.txt。模型注册表还包含 SeedVR2 和 RelayVSR，未修改 CMake 或注册表。
+
+
+## 首次实测
+
+[7d8d37c 发布页](https://github.com/yolain/tela-slim-ci/releases/tag/build-7d8d37c) · [构建](https://github.com/yolain/tela-slim-ci/actions/runs/52936907088) · [整包压缩及逐文件验证](https://github.com/yolain/tela-slim-ci/actions/runs/52941689282) · [重复触发跳过](https://github.com/yolain/tela-slim-ci/actions/runs/52941696677)
+
+| CUDA | SM | 7z (MB) | ZIP (MB) | Windows 任务耗时 |
+|---|---:|---:|---:|---:|
+| cu128 | 86 | [52.5](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm86.7z) | [157.4](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm86.zip) | 25 分 24 秒 |
+| cu128 | 89 | [51.8](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm89.7z) | [154.4](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm89.zip) | 27 分 21 秒 |
+| cu128 | 120 | [51.4](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm120.7z) | [154.9](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu128-sm120.zip) | 29 分 28 秒 |
+| cu134 | 86 | [55.3](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm86.7z) | [119.3](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm86.zip) | 26 分 26 秒 |
+| cu134 | 89 | [54.0](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm89.7z) | [117.5](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm89.zip) | 22 分 35 秒 |
+| cu134 | 120 | [54.1](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm120.7z) | [118.5](https://github.com/yolain/tela-slim-ci/releases/download/build-7d8d37c/tela-slim-7d8d37c-cu134-sm120.zip) | 21 分 32 秒 |
+
+六个 Windows 任务并行，合计 152.8 runner 分钟，按任务起止时间计算，不含发布重试和 7z 处理。首次发布遇到 HTTP 403，预建草稿后由 Actions 完成上传和公开发布。后续版本改用默认分支创建发布标签，说明中另列构建脚本提交。
+
+上游 [v0.6.3](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3)（2fad9cd）的 Windows 多架构 ZIP 分别为 cu128 612.1 MB、cu134 486.2 MB。与本次 main 提交不同，仅作下载量参考。1 MB = 1,000,000 字节。

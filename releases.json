@@ -1,0 +1,48 @@
+[
+  {
+    "tag_name": "2026-12-31",
+    "name": "2026-12-31",
+    "published_at": "2026-12-31T12:39:04Z",
+    "html_url": "https://github.com/yolain/tela-slim-ci/releases/tag/2026-12-31",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "tela-slim-20261231-122241-cu128-sm120.tar.xz",
+        "size": 52391912,
+        "digest": "sha256:974b55b4f35e3a3b2550904503b0b554a3dddb26db63cc6445f6122d8180093d",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu128-sm120.tar.xz"
+      },
+      {
+        "name": "tela-slim-20261231-122241-cu128-sm86.tar.xz",
+        "size": 53572940,
+        "digest": "sha256:d33c1b1311f956b6bde528121200e4c32493bd1c10bf306b74148eaf1a272064",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu128-sm86.tar.xz"
+      },
+      {
+        "name": "tela-slim-20261231-122241-cu128-sm89.tar.xz",
+        "size": 52783948,
+        "digest": "sha256:b576b1338a9f9c65ddb1e4edf436f5a304a78b1cf4cf476856dc7a82b704185b",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu128-sm89.tar.xz"
+      },
+      {
+        "name": "tela-slim-20261231-122241-cu134-sm120.tar.xz",
+        "size": 55062468,
+        "digest": "sha256:8cabf4f068d18df8ab9fec5252300be1ef4fe28ce7994e3723d9f98bb40a4ece",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu134-sm120.tar.xz"
+      },
+      {
+        "name": "tela-slim-20261231-122241-cu134-sm86.tar.xz",
+        "size": 56256856,
+        "digest": "sha256:2d31a7d9af56d4e5320815b4fcd1a5f9d758252cf20c1d5ecb52386995c36dcf",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu134-sm86.tar.xz"
+      },
+      {
+        "name": "tela-slim-20261231-122241-cu134-sm89.tar.xz",
+        "size": 55033852,
+        "digest": "sha256:97a004cdaf454678d316597c3ae16124e56d00b804a63459a3f14f75a79a3ab4",
+        "browser_download_url": "https://github.com/yolain/tela-slim-ci/releases/download/2026-12-31/tela-slim-20261231-122241-cu134-sm89.tar.xz"
+      }
+    ]
+  }
+]

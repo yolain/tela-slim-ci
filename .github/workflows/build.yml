@@ -38,6 +38,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo should_build=true >> "$GITHUB_OUTPUT"
   build:
+    name: Windows ${{ matrix.cuda.cuda_tag }} sm${{ matrix.sm }}
     needs: check
     if: needs.check.outputs.should_build == 'true'
     runs-on: windows-2022
@@ -119,7 +120,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $prefix = ($env:RUNNER_TEMP -replace '\\', '/') + "/codec_gazer"
-          & C:\msys64\usr\bin\bash.exe -lc "set -euo pipefail; (command -v make >/dev/null && command -v patch >/dev/null) || pacman -Sy --noconfirm --needed make patch; scripts/build_codec_gazer.sh '$prefix'"
+          & C:\msys64\usr\bin\bash.exe -lc "set -euo pipefail; test -x /usr/bin/make.exe && test -x /usr/bin/patch.exe || pacman -Sy --noconfirm --needed make patch; hash -r; which patch; scripts/build_codec_gazer.sh '$prefix'"
           if ($LASTEXITCODE -ne 0) { throw "build_codec_gazer.sh failed with exit code $LASTEXITCODE" }
       - name: Build
         shell: bash

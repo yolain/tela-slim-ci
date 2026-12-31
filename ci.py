@@ -51,6 +51,7 @@ def pack():
     shutil.copy(root/'LICENSE', stage)
     licenses = stage/'licenses'
     licenses.mkdir()
+    shutil.copy("Apache-2.0.txt", licenses)
     shutil.copy(root/'THIRD_PARTY_NOTICES.txt', licenses)
     for p in third.glob('*/LICENSE*'):
         shutil.copy(p, licenses/(p.parent.name+'-'+p.name))

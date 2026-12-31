@@ -1,0 +1,27 @@
+name: Remove comparison cache
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python cache_usage.py
+          for cuda in cu128 cu134; do
+            prefix="tela-slim/$cuda-sm86-89-120/"
+            aws s3 rm "s3://$R2_BUCKET/$prefix" --endpoint-url "$R2_ENDPOINT" --recursive --only-show-errors
+            test "$(aws s3api list-objects-v2 --bucket "$R2_BUCKET" --endpoint-url "$R2_ENDPOINT" --prefix "$prefix" --no-paginate --query KeyCount --output text)" = 0
+            echo "$prefix empty"
+          done
+          python cache_usage.py
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}

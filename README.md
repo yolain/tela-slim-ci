@@ -29,6 +29,14 @@ Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`�
 .\update-tela.ps1 -InstallDir 'D:\tela' -Sm 89 -Cuda cu128 -Force
 ```
 
+## 静态版本列表
+
+[releases.json（jsDelivr CDN）](https://cdn.jsdelivr.net/gh/yolain/tela-slim-ci@catalog/releases.json) · [GitHub Raw 备用地址](https://raw.githubusercontent.com/yolain/tela-slim-ci/catalog/releases.json)
+
+列表按发布时间降序排列，顶层为 JSON 数组。每项保留 GitHub Releases 的 `tag_name`、`name`、`published_at`、`html_url`、`draft`、`prerelease` 和 `assets`。仅收录公开正式版与日期快照的安装包，过滤草稿、预发布和辅助附件。每个包提供 `name`、`size`（字节）、`digest`（sha256 前缀）和 `browser_download_url`。
+
+发布成功后自动重建 `catalog` 分支上的列表，并请求刷新 CDN。需要补发列表时可单独运行 [Release catalog](https://github.com/yolain/tela-slim-ci/actions/workflows/catalog.yml)，无需重新编译。客户端建议请求重新校验缓存，CDN 节点可能短暂返回旧版本。PowerShell 更新器按 CDN、Raw、GitHub API 顺序查询，仍从原仓库获取 manifest.json 和安装包。
+
 ## 构建与发布
 
 每小时第 17 分钟（UTC）检查一次。按最近发布包的 manifest.json 中完整 SHA 检查上游 main 的新增提交。

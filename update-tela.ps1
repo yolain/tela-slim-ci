@@ -10,10 +10,28 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $root = [IO.Path]::GetFullPath($InstallDir)
 $repo = 'yolain/tela-slim-ci'
-$release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
-if ($release.tag_name -notmatch '^(\d{4}-\d{2}-\d{2}(-\d{6})?|build-([0-9a-f]{7}|\d{8}-\d{6})|v\d+\.\d+\.\d+)$') { throw 'Unexpected release tag' }
-$base = "https://github.com/$repo/releases/download/$($release.tag_name)"
-$manifest = Invoke-RestMethod "$base/manifest.json"
+$tagPattern = '^(\d{4}-\d{2}-\d{2}(-\d{6})?|build-([0-9a-f]{7}|\d{8}-\d{6})|v\d+\.\d+\.\d+)$'
+$manifest = $null
+foreach ($url in @(
+    "https://cdn.jsdelivr.net/gh/$repo@catalog/releases.json",
+    "https://raw.githubusercontent.com/$repo/catalog/releases.json",
+    "https://api.github.com/repos/$repo/releases/latest"
+)) {
+    try {
+        $rows = Invoke-RestMethod -Uri $url -TimeoutSec 12 -Headers @{ 'Cache-Control'='no-cache' }
+        if ($rows -is [string]) { $rows = ConvertFrom-Json $rows }
+        $release = @($rows)[0]
+        if ($release.tag_name -isnot [string] -or $release.tag_name -notmatch $tagPattern -or
+            $release.draft -or $release.prerelease) { throw 'Unexpected release tag' }
+        # Resolve downloads through the known repository, independent of CDN metadata.
+        $base = "https://github.com/$repo/releases/download/$($release.tag_name)"
+        $manifest = Invoke-RestMethod -Uri "$base/manifest.json" -TimeoutSec 30
+        if ($manifest) { break }
+    } catch {
+        Write-Warning "Release lookup failed via $url"
+    }
+}
+if (!$manifest) { throw 'No usable release manifest' }
 if ($manifest -is [string]) { $manifest = ConvertFrom-Json $manifest }
 if ($manifest.sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid manifest SHA' }
 $label = $manifest.label

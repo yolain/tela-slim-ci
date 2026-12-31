@@ -1,7 +1,15 @@
 name: Compact
 on:
   workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (defaults to latest)
+        type: string
 permissions:
   contents: write
 jobs:
@@ -13,6 +21,7 @@ jobs:
         sm: ['86', '89', '120']
         cuda: [cu128, cu134]
     env:
+      TAG: ${{ inputs.tag }}
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
       VARIANT: ${{ matrix.cuda }}-sm${{ matrix.sm }}
@@ -20,10 +29,13 @@ jobs:
       - name: Repack verified ZIP as a solid 7z and compare every file
         run: |
           set -euo pipefail
-          tag=$(gh release view --json tagName --jq .tagName)
-          [[ "$tag" =~ ^build-[0-9a-f]{7}$ ]]
-          stem="tela-slim-${tag#build-}-$VARIANT"
-          gh release download "$tag" -p manifest.json -p "$stem.zip"
+          tag="${TAG:-$(gh release view --json tagName --jq .tagName)}"
+          [[ "$tag" =~ ^(build-([0-9a-f]{7}|[0-9]{8}-[0-9]{6})|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          gh release download "$tag" -p manifest.json
+          label=$(jq -r '.label // .sha[:7]' manifest.json)
+          [[ "$label" =~ ^([0-9a-f]{7}|(v[0-9]+\.[0-9]+\.[0-9]+-)?[0-9]{8}-[0-9]{6})$ ]]
+          stem="tela-slim-$label-$VARIANT"
+          gh release download "$tag" -p "$stem.zip"
           hash=$(jq -er --arg f "$stem.zip" '.variants[]|select(.filename==$f)|.sha256' manifest.json)
           echo "$hash  $stem.zip" | sha256sum -c -
           unzip -q "$stem.zip" -d original

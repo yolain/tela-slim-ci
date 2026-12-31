@@ -11,12 +11,17 @@ $ProgressPreference = 'SilentlyContinue'
 $root = [IO.Path]::GetFullPath($InstallDir)
 $repo = 'yolain/tela-slim-ci'
 $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
-if ($release.tag_name -notmatch '^build-[0-9a-f]{7}$') { throw 'Unexpected release tag' }
+if ($release.tag_name -notmatch '^(build-([0-9a-f]{7}|\d{8}-\d{6})|v\d+\.\d+\.\d+)$') { throw 'Unexpected release tag' }
 $base = "https://github.com/$repo/releases/download/$($release.tag_name)"
 $manifest = Invoke-RestMethod "$base/manifest.json"
 if ($manifest -is [string]) { $manifest = ConvertFrom-Json $manifest }
-if ($manifest.sha -notmatch '^[0-9a-f]{40}$' -or
-    $release.tag_name -ne "build-$($manifest.sha.Substring(0,7))") { throw 'Invalid manifest' }
+if ($manifest.sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid manifest SHA' }
+$label = $manifest.label
+if (!$label) { $label = $manifest.sha.Substring(0,7) }
+if ($release.tag_name -like 'v*') {
+    if ($label -notmatch ('^' + [regex]::Escape($release.tag_name) + '-\d{8}-\d{6}$')) { throw 'Invalid version' }
+} elseif ($release.tag_name -ne "build-$label") { throw 'Invalid snapshot' }
+if ($manifest.tag -and $manifest.tag -ne $release.tag_name) { throw 'Tag mismatch' }
 
 if (!$Sm) {
     $cards = @(& nvidia-smi --query-gpu=compute_cap --format=csv,noheader)
@@ -31,7 +36,7 @@ if (!$Cuda) {
     $Cuda = if ($driver -ge [version]'13.0') { 'cu134' } else { 'cu128' }
 }
 $pkg = @($manifest.variants | Where-Object { $_.sm -eq $Sm -and $_.cuda -eq $Cuda })
-$file = "tela-slim-$($manifest.sha.Substring(0,7))-$Cuda-sm$Sm.zip"
+$file = "tela-slim-$label-$Cuda-sm$Sm.zip"
 if ($pkg.Count -ne 1 -or $pkg[0].filename -ne $file) { throw "Missing $file" }
 $version = if ($Cuda -eq 'cu134') { '13.4' } else { '12.8' }
 $major = $version.Split('.')[0]

@@ -1,7 +1,7 @@
 name: Slim
 on:
   schedule:
-    - cron: '0 18 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -16,27 +16,19 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.head.outputs.sha }}
+      label: ${{ steps.head.outputs.label }}
+      tag: ${{ steps.head.outputs.tag }}
       previous: ${{ steps.head.outputs.previous }}
       should_build: ${{ steps.head.outputs.should_build }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - id: head
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
-        run: |
-          echo should_build=false >> "$GITHUB_OUTPUT"
-          last=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[]|select(.draft==false and (.tag_name|startswith("build-")))][0]')
-          if [[ -n "$last" && "$last" != null ]]; then
-            published=$(jq -r .published_at <<< "$last")
-            if [[ "$FORCE" != true && $(( $(date +%s) - $(date -d "$published" +%s) )) -lt 172800 ]]; then exit 0; fi
-            previous=$(jq -r '.tag_name|ltrimstr("build-")' <<< "$last")
-            echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          fi
-          sha=$(gh api repos/sfumato-ai/tela/commits/main --jq .sha)
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$FORCE" != true && "$sha" == "$previous"* && -n "$previous" ]]; then exit 0; fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo should_build=true >> "$GITHUB_OUTPUT"
+        run: python select_build.py
   build:
     name: Windows ${{ matrix.cuda.cuda_tag }} sm${{ matrix.sm }}
     needs: check
@@ -63,6 +55,7 @@ jobs:
             win_dll_subdir: "bin"
     env:
       SHA: ${{ needs.check.outputs.sha }}
+      LABEL: ${{ needs.check.outputs.label }}
       SM: ${{ matrix.sm }}
       CUDA_TAG: ${{ matrix.cuda.cuda_tag }}
     steps:
@@ -155,10 +148,14 @@ jobs:
       - run: python ci.py publish
         env:
           SHA: ${{ needs.check.outputs.sha }}
+          LABEL: ${{ needs.check.outputs.label }}
+          TAG: ${{ needs.check.outputs.tag }}
           PREVIOUS: ${{ needs.check.outputs.previous }}
           GH_TOKEN: ${{ github.token }}
   compact:
-    needs: release
+    needs: [check, release]
     permissions:
       contents: write
     uses: ./.github/workflows/compact.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}

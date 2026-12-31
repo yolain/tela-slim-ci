@@ -11,6 +11,7 @@ import zipfile
 
 sha = os.environ['SHA']
 short = sha[:7]
+label = os.environ['LABEL']
 date = dt.datetime.now(dt.timezone.utc).isoformat()
 up = 'https://github.com/sfumato-ai/tela'
 tree = f'{up}/tree/{sha}'
@@ -19,7 +20,7 @@ versions = {'cu128': '12.8', 'cu134': '13.4'}
 
 def variant(cuda, sm):
     major = versions[cuda][:2]
-    return dict(cuda=cuda, sm=sm, filename=f'tela-slim-{short}-{cuda}-sm{sm}.zip',
+    return dict(cuda=cuda, sm=sm, filename=f'tela-slim-{label}-{cuda}-sm{sm}.zip',
                 runtime=[f'{lib}64_{major}.dll' for lib in ('cublasLt', 'cudart')])
 
 
@@ -92,7 +93,7 @@ def publish():
                     raise ValueError('Review upstream LICENSE change')
             v.update(size=p.stat().st_size, sha256=hashlib.sha256(p.read_bytes()).hexdigest())
             variants.append(v)
-    Path('manifest.json').write_text(json.dumps(dict(sha=sha, date=date, variants=variants), indent=2))
+    Path('manifest.json').write_text(json.dumps(dict(sha=sha, tag=os.environ['TAG'], label=label, date=date, variants=variants), indent=2))
     old = os.getenv('PREVIOUS')
     changes = f'Initial snapshot [{short}]({up}/commit/{sha})'
     if old:
@@ -102,7 +103,10 @@ def publish():
         commits = [c for page in pages for c in page['commits']]
         changes = f'[{len(commits)} commits]({up}/compare/{diff})\n' + '\n'.join(
             f"- [{c['sha'][:7]}]({c['html_url']})" for c in commits)
-    notes = f"""Unofficial Windows x64 build of [{sha}]({up}/commit/{sha}) · {date}
+    tag = os.environ['TAG']
+    kind = f'Tela {tag} (unofficial)' if tag.startswith('v') else 'Main snapshot'
+    notes = f"""{kind} · {label}
+Unofficial Windows x64 build of [{sha}]({up}/commit/{sha}) · {date}
 [Build workflow](https://github.com/{os.environ['GITHUB_REPOSITORY']}/commit/{os.environ['GITHUB_SHA']})
 No affiliation with or endorsement by Sfumato AI or ScrapeGraphAI.
 SM 86/89/120 × cu128 (12.8) or cu134 (13.4). Supply CUDA DLLs separately.
@@ -120,7 +124,6 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
     subprocess.run(['curl', '-fsSL', '--retry', '4', 'https://ffmpeg.org/releases/'+src, '-o', src], check=True)
     if hashlib.sha256(Path(src).read_bytes()).hexdigest() != '32b56fb01ce90d452958ae25e91c9564abf49ed5453c127bec23c63e530aa8fa':
         raise ValueError(src)
-    tag = 'build-'+short
     files = [v['filename'] for v in variants] + [src, 'manifest.json']
     tags = gh('release', 'list', '--limit', '1000', '--json', 'tagName', '--jq', '.[].tagName').splitlines()
     if tag in tags:
@@ -128,7 +131,7 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
         gh('release', 'edit', tag, '--notes-file', 'notes.md', '--draft=false', '--latest')
     else:
         gh('release', 'create', tag, *files,
-           '--title', tag, '--notes-file', 'notes.md')
+           '--title', f'{kind} · {label}', '--latest', '--notes-file', 'notes.md')
 
 
 if __name__ == '__main__':

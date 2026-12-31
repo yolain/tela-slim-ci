@@ -1,0 +1,47 @@
+name: Release benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Slim run with six artifacts
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: slim-*
+          merge-multiple: true
+      - name: Compare validation methods without publishing
+        run: |
+          python -u - <<'PY'
+          import glob, tarfile, time, hashlib, sys
+          files = sorted(glob('tela-slim-*.tar.xz'))
+          assert len(files)==6
+          print(sys.version)
+          def bench(path, mode):
+              start=time.monotonic()
+              with tarfile.open(path,mode) as tar:
+                  for member in tar:
+                      if member.name in ('LICENSE','BUILD_INFO.txt'):
+                          tar.extractfile(member).read()
+              print(path,mode,round(time.monotonic()-start,2))
+          for path in files:
+              bench(path,'r:xz')
+          bench(files[0],'r|xz')
+          PY
+      - name: Time FFmpeg source download and compression
+        run: |
+          time curl -fsSL --max-time 60 https://ffmpeg.org/releases/ffmpeg-5.1.tar.bz2 -o source.bz2
+          echo '32b56fb01ce90d452958ae25e91c9564abf49ed5453c127bec23c63e530aa8fa  source.bz2' | sha256sum -c -
+          time python -c 'import bz2,lzma,shutil; f=lzma.open("source.xz","wb"); shutil.copyfileobj(bz2.open("source.bz2"),f); f.close()'

@@ -58,3 +58,11 @@ Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`�
 六个 Windows 任务并行，合计 152.8 runner 分钟，按任务起止时间计算，不含发布重试和 7z 处理。首次发布遇到 HTTP 403，预建草稿后由 Actions 完成上传和公开发布。后续版本改用默认分支创建发布标签，说明中另列构建脚本提交。
 
 上游 [v0.6.3](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3)（2fad9cd）的 Windows 多架构 ZIP 分别为 cu128 612.1 MB、cu134 486.2 MB。与本次 main 提交不同，仅作下载量参考。1 MB = 1,000,000 字节。
+
+## 编译缓存与用量
+
+Windows 任务在检出上游前启动 sccache，按 CUDA 和 SM 分目录缓存 C、C++、CUDA 编译结果。FFmpeg 继续使用 GitHub Actions Cache。凭据只在启动缓存服务和独立统计步骤中从 Actions Secrets 注入。仅使用专用私有桶，授权限制在该桶的对象读写。只对可信任的上游提交使用带凭据的 runner。
+
+在 Actions → Slim → Run workflow 选择 `warm_only` 可预热缓存、编译并验证六个包。此模式跳过上传和 Release，不更新 24 小时计时。每次构建的 Summary 展示各变体命中统计、对象数、缓存总量及桶的即时占用。统计任务会在部分变体失败时照常执行，失败构建的数字可能不完整。
+
+缓存前缀 `tela-slim/` 下的对象设置为创建 30 天后过期。访问不会续期。桶达到 8 GB 时发出 Actions 警告，不自动停止写入。10 GB 是参考值，实际免费用量按账户共享的月度用量计算。

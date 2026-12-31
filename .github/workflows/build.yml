@@ -160,21 +160,9 @@ jobs:
           $stats | ForEach-Object { "- $_" >> $env:GITHUB_STEP_SUMMARY }
           sccache --stop-server *> $null
       - run: python ci.py pack
-      - name: Verify Windows tar extraction
-        run: |
-          $file = (Get-ChildItem *.tar.xz).FullName
-          New-Item -ItemType Directory verify | Out-Null
-          tar.exe -xf $file -C verify
-          if ($LASTEXITCODE -ne 0) { throw "tar extraction failed" }
-          function Get-TreeDigest($root) {
-            $base = (Resolve-Path $root).Path
-            Get-ChildItem $base -File -Recurse -Force | ForEach-Object {
-              $_.FullName.Substring($base.Length) + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
-            }
-          }
-          if (Compare-Object (Get-TreeDigest tela/stage) (Get-TreeDigest verify)) {
-            throw "Extracted files differ"
-          }
+      - name: Verify Windows extraction and contents
+        timeout-minutes: 5
+        run: python ci.py test
       - uses: actions/upload-artifact@v4
         if: inputs.warm_only != true
         with:
@@ -185,18 +173,12 @@ jobs:
   cache-usage:
     needs: [check, build]
     if: always() && needs.check.outputs.should_build == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: python cache_usage.py
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+    uses: ./.github/workflows/usage.yml
+    secrets:
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
   release:
     if: inputs.warm_only != true
     needs: [check, build]

@@ -80,6 +80,19 @@ def archive(stage, filename):
                 tar.add(path, arcname=path.name)
 
 
+def test_archive():
+    v = variant(os.environ['CUDA_TAG'], os.environ['SM'])
+    with tarfile.open(v['filename'], 'r:xz') as tar:
+        tar.extractall('verify', filter='data')
+
+    def inventory(root):
+        return {p.relative_to(root): hashlib.sha256(p.read_bytes()).digest()
+                for p in root.rglob('*') if p.is_file()}
+
+    if inventory(Path('tela/stage')) != inventory(Path('verify')):
+        raise ValueError('Extracted files differ')
+
+
 def verify(p, sm, cuda):
     required = {'LICENSE', 'NOTICE.txt', 'BUILD_INFO.txt', 'bin/tela.exe', 'bin/tela.dll',
                 'licenses/THIRD_PARTY_NOTICES.txt', 'licenses/ffmpeg_gazer-LICENSE.LGPL-2.1'}
@@ -161,4 +174,4 @@ and [build script]({tree}/scripts/build_codec_gazer.sh).
 
 
 if __name__ == '__main__':
-    {'pack': pack, 'publish': publish}[sys.argv[1]]()
+    {'pack': pack, 'publish': publish, 'test': test_archive}[sys.argv[1]]()

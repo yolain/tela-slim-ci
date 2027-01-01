@@ -121,6 +121,34 @@ def gh(*args):
     return subprocess.check_output(['gh', *args], text=True).strip()
 
 
+def release_notes(old):
+    if old == sha:
+        changes = '上游源码未变，本次重新构建。'
+    else:
+        if old:
+            diff = f'{old}...{sha}'
+            pages = json.loads(gh('api', '--paginate', '--slurp',
+                                  f'repos/sfumato-ai/tela/compare/{diff}?per_page=100'))
+            commits = [c for page in pages for c in page['commits']]
+            link = f'[查看全部 {len(commits)} 条提交]({up}/compare/{diff})'
+        else:
+            commits = [json.loads(gh('api', f'repos/sfumato-ai/tela/commits/{sha}'))]
+            link = '首次构建'
+        lines = []
+        for c in reversed(commits[-8:]):
+            title = c['commit']['message'].partition('\n')[0].strip() or c['sha'][:7]
+            title = re.sub(r'([\\[\]<>])', r'\\\1', title[:180])
+            lines.append(f"- [{title}]({up}/commit/{c['sha']})")
+        changes = '\n'.join(lines) + '\n\n' + link
+    return f"""## 本次更新
+
+{changes}
+
+{date[:10]} · [上游 `{short}`]({up}/commit/{sha}) · Windows x64 非官方构建 · cu128 / cu134 · SM 86 / 89 / 120
+
+请自备 CUDA 运行库，并按各模型许可获取权重。[BSL 1.1]({up}/blob/{sha}/LICENSE) 适用于符合条件的个人非商用、非营利科研及总财务规模低于 100 万美元的主体，其他生产用途需商业授权。"""
+
+
 def publish():
     started = time.monotonic()
     def mark(message):
@@ -137,32 +165,8 @@ def publish():
             variants.append(v)
     mark('Writing manifest and release notes')
     Path('manifest.json').write_text(json.dumps(dict(sha=sha, tag=os.environ['TAG'], label=label, date=date, variants=variants), indent=2))
-    old = os.getenv('PREVIOUS')
-    changes = f'Initial snapshot [{short}]({up}/commit/{sha})'
-    if old:
-        diff = f'{old}...{sha}'
-        pages = json.loads(gh('api', '--paginate', '--slurp',
-                              f'repos/sfumato-ai/tela/compare/{diff}?per_page=100'))
-        commits = [c for page in pages for c in page['commits']]
-        changes = f'[{len(commits)} commits]({up}/compare/{diff})\n' + '\n'.join(
-            f"- [{c['sha'][:7]}]({c['html_url']})" for c in commits)
     tag = os.environ['TAG']
-    kind = f'Tela {tag} (unofficial)' if tag.startswith('v') else 'Main snapshot'
-    notes = f"""{kind} · {label}
-Unofficial Windows x64 build of [{sha}]({up}/commit/{sha}) · {date}
-[Build workflow](https://github.com/{os.environ['GITHUB_REPOSITORY']}/commit/{os.environ['GITHUB_SHA']})
-No affiliation with or endorsement by Sfumato AI or ScrapeGraphAI.
-SM 86/89/120 × cu128 (12.8) or cu134 (13.4). Supply CUDA DLLs separately.
-Model weights excluded. Obtain them under their respective licenses.
-[BSL 1.1]({up}/blob/{sha}/LICENSE) permits qualifying personal/non-commercial use,
-accredited academic or nonprofit research/education and qualifying entities
-with Total Finances below USD 1M, subject to exclusions and conditions.
-Other production use requires a commercial license (contact in LICENSE).
-FFmpeg 5.1 source attached, [patch]({tree}/native/third_party/ffmpeg_gazer)
-and [build script]({tree}/scripts/build_codec_gazer.sh).
-
-{changes}"""
-    Path('notes.md').write_text(notes[:120000])
+    Path('notes.md').write_text(release_notes(os.getenv('PREVIOUS')), encoding='utf-8')
     mark('Downloading FFmpeg source')
     src = 'ffmpeg-5.1.tar.bz2'
     subprocess.run(['curl', '-fsSL', '--retry', '2', '--connect-timeout', '10', '--max-time', '60', 'https://ffmpeg.org/releases/'+src, '-o', src], check=True)

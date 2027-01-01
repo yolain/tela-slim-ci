@@ -46,7 +46,7 @@ Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`�
 
 ## 构建与发布
 
-每小时第 17 分钟（UTC）检查一次。按最近发布包的 manifest.json 中完整 SHA 检查上游 main 的新增提交。
+每小时第 7、27、47 分钟（UTC）检查一次。按最近发布包的 manifest.json 中完整 SHA 检查上游 main 的新增提交。
 
 1. 优先寻找上游 vX.Y.Z 标签或明确的 chore(release) 版本递增提交，核对 native/include/tela/version.h。若本仓库已有该版本的公开 Release 则跳过。多个缺失版本按提交顺序每次构建一个，无需等 24 小时。上游尚未打标签时也接受通过核对的版本提交。所有包仍为非官方构建。
 2. 没有待发布版本时，距离上次发布满 24 小时且 main 已更新才打普通包。手动 force 可强制生成快照。

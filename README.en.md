@@ -46,7 +46,7 @@ After a successful publish, the list on the `catalog` branch is rebuilt automati
 
 ## Build and release
 
-Checks once per hour at minute 17 (UTC). It checks upstream main for new commits against the full SHA in the manifest.json of the most recent release package.
+Checks every 20 minutes at minutes 7, 27, and 47 (UTC). It checks upstream main for new commits against the full SHA in the manifest.json of the most recent release package.
 
 1. Prefer upstream `vX.Y.Z` tags or explicit chore(release) version bump commits, and verify native/include/tela/version.h. If this repository already has a public Release for that version, skip it. Multiple missing versions are built one per run in commit order, without waiting 24 hours. When upstream has not tagged yet, verified version commits are also accepted. All packages remain unofficial builds.
 2. When no version is pending, build a regular package only if 24 hours have passed since the last release and main has been updated. A manual force can create a snapshot.

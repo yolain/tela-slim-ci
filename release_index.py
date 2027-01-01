@@ -14,11 +14,11 @@ def changelog(body):
     """Extract the human-facing update section from CI or hand-edited notes."""
     lines = body.splitlines()
     start = next((i + 1 for i, line in enumerate(lines)
-                  if line.strip() == '## 本次更新'), 0)
+                  if line.strip() in ('## 本次更新', "## What's new")), 0)
     result = []
     for line in lines[start:]:
         line = line.strip()
-        if (line.startswith(('## ', '[对比上次构建', '[查看全部 ', '请自备 CUDA'))
+        if (line.startswith(('---', '[View ', '## ', '[对比上次构建', '[查看全部 ', '请自备 CUDA'))
                 or line == '首次构建' or '· Windows x64 非官方构建' in line):
             break
         if not line:

@@ -44,3 +44,7 @@ class CatalogTest(unittest.TestCase):
         for body, expected in [(None, ''), ('## 本次更新\n\n重新构建\n\n2026-12-31 · Windows x64 非官方构建', '重新构建')]:
             row = catalog([release('2026-12-31', '2026-12-31', body=body)])[0]
             self.assertEqual(row['changelog'], expected)
+
+    def test_english_highlights(self):
+        body = "## What's new\n\n- Added support\n\n[View 39 commits since upstream v0.6.3](https://example.org)\n\n---\n\nDetails"
+        self.assertEqual(catalog([release('2026-12-31', '2026-12-31', body=body)])[0]['changelog'], '• Added support')

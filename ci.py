@@ -121,32 +121,58 @@ def gh(*args):
     return subprocess.check_output(['gh', *args], text=True).strip()
 
 
-def release_notes(old):
+def release_notes(old, highlights=None):
+    # PREVIOUS comes from the preceding slim release's manifest, not HEAD^.
+    if not old:
+        releases = json.loads(gh('api', '--paginate', '--slurp',
+                                 'repos/sfumato-ai/tela/releases?per_page=100'))
+        stable = sorted((r for page in releases for r in page
+                         if not r['draft'] and not r['prerelease']
+                         and re.fullmatch(r'v\d+\.\d+\.\d+', r['tag_name'])),
+                        key=lambda r: r['published_at'], reverse=True)
+        for r in stable:
+            tag = r['tag_name']
+            status = gh('api', f'repos/sfumato-ai/tela/compare/{tag}...{sha}?per_page=1',
+                        '--jq', '.status')
+            if status == 'ahead':
+                old = tag
+                break
     if old == sha:
-        changes = '上游源码未变，本次重新构建。'
+        changes = 'Rebuilt from the same upstream commit. No source changes.'
+    elif not old:
+        changes = 'First slim build. No earlier upstream release was found.'
     else:
-        if old:
-            diff = f'{old}...{sha}'
-            pages = json.loads(gh('api', '--paginate', '--slurp',
-                                  f'repos/sfumato-ai/tela/compare/{diff}?per_page=100'))
-            commits = [c for page in pages for c in page['commits']]
-            link = f'[查看全部 {len(commits)} 条提交]({up}/compare/{diff})'
-        else:
-            commits = [json.loads(gh('api', f'repos/sfumato-ai/tela/commits/{sha}'))]
-            link = '首次构建'
+        diff = f'{old}...{sha}'
+        pages = json.loads(gh('api', '--paginate', '--slurp',
+                              f'repos/sfumato-ai/tela/compare/{diff}?per_page=100'))
+        if pages[0]['status'] != 'ahead':
+            raise ValueError('Invalid release comparison range')
+        commits = [c for page in pages for c in page['commits']]
+        base = f'upstream {old}' if old.startswith('v') else f'the previous slim build (`{old[:7]}`)'
+        count = len(commits)
+        link = f"[View {count} {'commit' if count == 1 else 'commits'} since {base}]({up}/compare/{diff})"
         lines = []
-        for c in reversed(commits[-8:]):
+        recent = list(reversed(commits))
+        picks = []
+        for kind in ('feat', 'fix', 'perf'):
+            match = next((c for c in recent if re.match(kind + r'[(!:]', c['commit']['message'])), None)
+            if match:
+                picks.append(match)
+        picks.extend(c for c in recent if c not in picks)
+        for c in picks[:3]:
             title = c['commit']['message'].partition('\n')[0].strip() or c['sha'][:7]
-            title = re.sub(r'([\\[\]<>])', r'\\\1', title[:180])
+            title = re.sub(r'([\\\[\]<>])', r'\\\1', title[:110])
             lines.append(f"- [{title}]({up}/commit/{c['sha']})")
-        changes = '\n'.join(lines) + '\n\n' + link
-    return f"""## 本次更新
+        changes = (highlights or '\n'.join(lines)) + '\n\n' + link
+    return f"""## What's new
 
 {changes}
 
-{date[:10]} · [上游 `{short}`]({up}/commit/{sha}) · Windows x64 非官方构建 · cu128 / cu134 · SM 86 / 89 / 120
+---
 
-请自备 CUDA 运行库，并按各模型许可获取权重。[BSL 1.1]({up}/blob/{sha}/LICENSE) 适用于符合条件的个人非商用、非营利科研及总财务规模低于 100 万美元的主体，其他生产用途需商业授权。"""
+{date[:10]} · [Upstream `{short}`]({up}/commit/{sha}) · Unofficial Windows x64 build · cu128 / cu134 · SM 86 / 89 / 120
+
+CUDA runtimes and model weights are not included. [BSL 1.1]({up}/blob/{sha}/LICENSE) permits qualifying personal, noncommercial academic and nonprofit use, and production use below USD 1M in Total Finances, subject to exclusions. Other production use requires a commercial license."""
 
 
 def publish():

@@ -31,3 +31,16 @@ class CatalogTest(unittest.TestCase):
         row['assets'].pop(0)
         with self.assertRaises(ValueError):
             catalog([row])
+
+    def test_display_notes(self):
+        body = ('## 本次更新\r\n\r\n- 修复 `--extend` [#677](https://example.org/1)\r\n'
+                '- [fix: support \\[CUDA\\]](https://example.org/2)\r\n'
+                '\r\n[查看全部 2 条提交](https://example.org/diff)\n\n构建说明')
+        row = catalog([release('v0.6.4', '2027-01-01', body=body)])[0]
+        self.assertEqual(row['body'], body)
+        self.assertEqual(row['changelog'], '• 修复 --extend #677\n• fix: support [CUDA]')
+
+    def test_missing_and_rebuilt_notes(self):
+        for body, expected in [(None, ''), ('## 本次更新\n\n重新构建\n\n2026-12-31 · Windows x64 非官方构建', '重新构建')]:
+            row = catalog([release('2026-12-31', '2026-12-31', body=body)])[0]
+            self.assertEqual(row['changelog'], expected)

@@ -35,6 +35,11 @@ Toolkit 默认根目录为 `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA`�
 
 列表按发布时间降序排列，顶层为 JSON 数组。每项保留 GitHub Releases 的 `tag_name`、`name`、`published_at`、`html_url`、`draft`、`prerelease` 和 `assets`。仅收录公开正式版与日期快照的安装包，过滤草稿、预发布和辅助附件。每个包提供 `name`、`size`（字节）、`digest`（sha256 前缀）和 `browser_download_url`。
 
+版本列表中每个版本还提供两个字符串字段，未填写时为空字符串。
+
+- `changelog` 用于直接展示更新内容，保留换行，去掉 Markdown 链接、构建信息和许可提示。客户端按纯文本渲染即可。
+- `body` 保留 GitHub Release 完整 Markdown 原文，供详情页使用。
+
 发布成功后自动重建 `catalog` 分支上的列表，并请求刷新 CDN。需要补发列表时可单独运行 [Release catalog](https://github.com/yolain/tela-slim-ci/actions/workflows/catalog.yml)，无需重新编译。客户端建议请求重新校验缓存，CDN 节点可能短暂返回旧版本。PowerShell 更新器按 CDN、Raw、GitHub API 顺序查询，仍从原仓库获取 manifest.json 和安装包。
 
 ## 构建与发布

@@ -10,6 +10,26 @@ PACKAGE = re.compile(r'tela-slim-(?:v\d+\.\d+\.\d+-)?(?:\d{8}-\d{6}|[0-9a-f]{7})
 EXPECTED = {(cuda, sm) for cuda in ('cu128', 'cu134') for sm in ('86', '89', '120')}
 
 
+def changelog(body):
+    """Extract the human-facing update section from CI or hand-edited notes."""
+    lines = body.splitlines()
+    start = next((i + 1 for i, line in enumerate(lines)
+                  if line.strip() == '## 本次更新'), 0)
+    result = []
+    for line in lines[start:]:
+        line = line.strip()
+        if (line.startswith(('## ', '[对比上次构建', '[查看全部 ', '请自备 CUDA'))
+                or line == '首次构建' or '· Windows x64 非官方构建' in line):
+            break
+        if not line:
+            continue
+        line = re.sub(r'\[((?:\\.|[^\]])*)\]\(https?://[^)]+\)', r'\1', line)
+        line = re.sub(r'\\([\\\[\]<>])', r'\1', line)
+        line = re.sub(r"^[-*] ", "• ", line)
+        result.append(line.replace('`', ''))
+    return '\n'.join(result)
+
+
 def catalog(releases, required=''):
     rows = {}
     for r in releases:
@@ -30,6 +50,8 @@ def catalog(releases, required=''):
         if variants != EXPECTED or len(assets) != len(EXPECTED):
             raise ValueError(f'Incomplete or duplicate variants in {tag}')
         row = {k: r[k] for k in ('tag_name', 'name', 'published_at', 'html_url', 'draft', 'prerelease')}
+        row['body'] = r.get('body') or ''
+        row['changelog'] = changelog(row['body'])
         row['assets'] = sorted(assets, key=lambda a: a['name'])
         rows[tag] = row
     if required and required not in rows:
